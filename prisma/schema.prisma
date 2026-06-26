@@ -1,0 +1,169 @@
+// prisma/schema.prisma
+// FUNCIONALIDAD ESPERADA:
+// Este archivo define la estructura de la base de datos (PostgreSQL) usando Prisma ORM.
+// Al ejecutar 'npx prisma migrate dev', estas definiciones se convertirán en tablas reales en la BD.
+// También genera el cliente de Prisma (@prisma/client) que usaremos en Next.js para hacer consultas
+// con tipado estricto (TypeScript), evitando errores.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TipoMovimiento {
+  ingreso
+  egreso
+  transferencia
+}
+
+enum TipoPrestamo {
+  me_deben
+  yo_debo
+}
+
+enum TipoCuenta {
+  banco
+  efectivo
+  ahorro
+  cajita
+}
+
+enum EstadoPrestamo {
+  pendiente
+  parcial
+  liquidado
+}
+
+enum MetodoPago {
+  efectivo
+  debito
+  credito
+  transferencia
+  spei
+  otro
+}
+
+
+model Cuenta {
+  id           String     @id @default(uuid())
+  nombre       String
+  tipo         TipoCuenta
+  color        String?
+  saldo_actual Decimal    @default(0) @db.Decimal(12, 2)
+  activa       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  movimientosOrigen  Movimiento[] @relation("CuentaOrigen")
+  movimientosDestino Movimiento[] @relation("CuentaDestino")
+}
+
+model Categoria {
+  id                  String       @id @default(uuid())
+  nombre              String
+  color               String?
+  icono               String?
+  presupuesto_mensual Decimal?     @db.Decimal(12, 2)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  movimientos         Movimiento[]
+}
+
+model Movimiento {
+  id             String         @id @default(uuid())
+  fecha          DateTime       @default(now())
+  tipo           TipoMovimiento
+  monto          Decimal        @db.Decimal(12, 2)
+  descripcion    String?
+  metodo_pago    MetodoPago?
+  
+  categoria_id   String?
+  categoria      Categoria?     @relation(fields: [categoria_id], references: [id])
+  
+  cuenta_origen  String?
+  origen         Cuenta?        @relation("CuentaOrigen", fields: [cuenta_origen], references: [id])
+  
+  cuenta_destino String?
+  destino        Cuenta?        @relation("CuentaDestino", fields: [cuenta_destino], references: [id])
+
+  tarjeta_id     String?
+  tarjeta        TarjetaCredito? @relation(fields: [tarjeta_id], references: [id])
+
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([fecha])
+  @@index([tipo])
+  @@index([categoria_id])
+  @@index([cuenta_origen])
+  @@index([cuenta_destino])
+}
+
+model TarjetaCredito {
+  id             String         @id @default(uuid())
+  banco          String
+  limite_credito Decimal        @db.Decimal(12, 2)
+  fecha_corte    Int            // Día del mes
+  fecha_pago     Int            // Día del mes
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deudas         DeudaTarjeta[]
+  movimientos    Movimiento[]
+}
+
+model DeudaTarjeta {
+  id         String         @id @default(uuid())
+  tarjeta_id String
+  tarjeta    TarjetaCredito @relation(fields: [tarjeta_id], references: [id], onDelete: Restrict)
+  monto      Decimal        @db.Decimal(12, 2)
+  fecha      DateTime       @default(now())
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+}
+
+model Prestamo {
+  id             String          @id @default(uuid())
+  tipo           TipoPrestamo    @default(me_deben)
+  persona        String
+  telefono       String?
+  monto          Decimal         @db.Decimal(12, 2)
+  fecha_prestamo DateTime        @default(now())
+  estado         EstadoPrestamo
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  abonos         PrestamoAbono[]
+
+  @@index([estado])
+  @@index([tipo])
+}
+
+model PrestamoAbono {
+  id          String   @id @default(uuid())
+  prestamo_id String
+  prestamo    Prestamo @relation(fields: [prestamo_id], references: [id])
+  fecha       DateTime @default(now())
+  monto       Decimal  @db.Decimal(12, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Cajita {
+  id        String   @id @default(uuid())
+  nombre    String
+  saldo     Decimal  @default(0) @db.Decimal(12, 2)
+  meta      Decimal? @db.Decimal(12, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ReporteAnual {
+  id        String   @id @default(uuid())
+  anio      Int      @unique
+  datos     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
